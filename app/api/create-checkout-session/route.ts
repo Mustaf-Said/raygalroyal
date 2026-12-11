@@ -87,6 +87,22 @@ export async function POST(req: NextRequest) {
       currency = "USD";
     }
 
+    const { data: existingOrder, error: orderLookupError } = await supabase
+      .from("project_orders")
+      .select("id, status")
+      .eq("id", orderId)
+      .maybeSingle()
+
+    if (orderLookupError) {
+      return NextResponse.json({ error: "Failed to load order" }, { status: 500 })
+    }
+    if (!existingOrder) {
+      return NextResponse.json({ error: "Order not found" }, { status: 404 })
+    }
+    if (existingOrder.status === "paid") {
+      return NextResponse.json({ error: "This order is already paid" }, { status: 409 })
+    }
+
     const origin = req.headers.get("origin") ?? process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000"
 
     // Update order with provider, amount, and currency
