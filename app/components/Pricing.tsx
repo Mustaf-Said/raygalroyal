@@ -9,6 +9,10 @@ import { cn } from "@/lib/utils"
 
 const PRICES = { basic: 1499, pro: 2999 }
 
+// The 25% discount toggle is hidden for now. Set to true to show it again
+// (and set DISCOUNT_ENABLED=true in Vercel so the server applies the coupon).
+const SHOW_DISCOUNT_TOGGLE = false
+
 const formatPrice = (n: number) => n.toLocaleString('en-US')
 const getDiscounted = (base: number) => Math.round(base * 0.75)
 const getSavings = (base: number) => Math.round(base * 0.25)
@@ -317,7 +321,8 @@ export default function Pricing() {
           </motion.p>
         </div>
 
-        {/* Discount toggle — above all 4 cards */}
+        {/* Discount toggle — above all 4 cards (hidden while SHOW_DISCOUNT_TOGGLE is false) */}
+        {SHOW_DISCOUNT_TOGGLE && (
         <div className="flex items-center justify-center gap-3 mb-16">
           <span className={cn(
             "text-sm font-medium transition-colors duration-200",
@@ -352,6 +357,8 @@ export default function Pricing() {
             {t.pricing.discount.badge}
           </span>
         </div>
+        )}
+        {!SHOW_DISCOUNT_TOGGLE && <div className="mb-16" />}
 
         <div aria-live="polite" className="sr-only">
           {discountActive ? t.pricing.discount.discount_applied : ''}
