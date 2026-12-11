@@ -160,8 +160,8 @@ const en = {
     },
   },
   pricing: {
-    title: "Transparent Pricing",
-    subtitle: "Choose a package that fits your business scale.",
+    title: "Plans for Every Business",
+    subtitle: "Pick a package, tell us about your project and get a tailored quote. No payment until you approve the price.",
     currency: "$",
     perProject: "Starting from",
     enterAmount: "Enter amount",
@@ -599,6 +599,41 @@ const en = {
         text: "Professional, reliable, and highly skilled. Their team is truly world-class.",
       },
     ], */
+  },
+  quote: {
+    badges: ["Free consultation", "Reply within 24 hours", "Pay 50% to start, 50% on delivery"],
+    cta: "Get my quote",
+    priceLabel: "Tailored quote",
+    taglines: {
+      support: "Fixes, updates and help for your existing site",
+      basic: "Perfect for small businesses",
+      pro: "Best for online stores and growing brands",
+      enterprise: "Built around your exact needs",
+    },
+    budget: {
+      label: "Your budget (optional)",
+      options: {
+        notSure: "Not sure yet",
+        under500: "Under $500",
+        b500_1500: "$500 – $1,500",
+        b1500_3000: "$1,500 – $3,000",
+        over3000: "$3,000+",
+      },
+    },
+    stepLabel: "Package & budget",
+    sendRequest: "Send request",
+    sending: "Sending...",
+    sendFailed: "We couldn't send your request. Please try again or message us on WhatsApp.",
+    sent: {
+      title: "Request received!",
+      message: "Thank you! We'll review your project and reply to {email} within 24 hours.",
+      howItWorks: "How it works",
+      steps: ["We agree on the price and scope with you", "You pay 50% to start the project", "You pay the remaining 50% when the project is complete"],
+      reference: "Reference",
+      whatsapp: "Chat with us on WhatsApp",
+      whatsappMessage: "Hi Raygal Royal! I just sent a project request (ref {ref}).",
+      close: "Close",
+    },
   },
   order: {
     title: "Start Your Project",

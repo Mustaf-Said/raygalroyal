@@ -36,6 +36,9 @@ ADD COLUMN IF NOT EXISTS updated_at timestamp WITH TIME ZONE DEFAULT now();
 ALTER TABLE project_orders
 ADD COLUMN IF NOT EXISTS custom_amount numeric;
 
+ALTER TABLE project_orders
+ADD COLUMN IF NOT EXISTS budget_range text;
+
 CREATE OR REPLACE FUNCTION set_project_orders_updated_at()
 RETURNS TRIGGER AS $$
 BEGIN

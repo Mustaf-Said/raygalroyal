@@ -15,6 +15,15 @@ type Order = {
   status: string
   amount: number | null
   payment_id: string | null
+  budget_range: string | null
+}
+
+const BUDGET_LABELS: Record<string, string> = {
+  notSure: "Not sure",
+  under500: "< $500",
+  b500_1500: "$500–1,500",
+  b1500_3000: "$1,500–3,000",
+  over3000: "$3,000+",
 }
 
 export default function AdminPaymentsPage() {
@@ -93,6 +102,7 @@ export default function AdminPaymentsPage() {
         <div className="flex gap-3 mb-6">
           <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} className="px-3 py-2 rounded-xl bg-gray-50 dark:bg-gray-800">
             <option value="all">All Statuses</option>
+            <option value="quote_requested">Quote requested</option>
             <option value="pending">Pending</option>
             <option value="paid">Paid</option>
             <option value="completed">Completed</option>
@@ -116,6 +126,7 @@ export default function AdminPaymentsPage() {
                   <th className="py-3">Plan</th>
                   <th className="py-3">Service</th>
                   <th className="py-3">Provider</th>
+                  <th className="py-3">Budget</th>
                   <th className="py-3">Amount</th>
                   <th className="py-3">Status</th>
                   <th className="py-3">Payment ID</th>
@@ -128,8 +139,9 @@ export default function AdminPaymentsPage() {
                     <td className="py-3">{order.plan}</td>
                     <td className="py-3">{order.service}</td>
                     <td className="py-3 uppercase">{order.provider}</td>
+                    <td className="py-3">{order.budget_range ? BUDGET_LABELS[order.budget_range] ?? order.budget_range : "-"}</td>
                     <td className="py-3">{order.amount ? `$${order.amount}` : "-"}</td>
-                    <td className="py-3 capitalize">{order.status}</td>
+                    <td className="py-3 capitalize">{order.status?.replace(/_/g, " ")}</td>
                     <td className="py-3">{order.payment_id || "-"}</td>
                   </tr>
                 ))}

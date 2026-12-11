@@ -115,6 +115,7 @@ export type Database = {
           currency: string | null
           provider: string | null
           payment_id: string | null
+          budget_range: string | null
           created_at: string | null
           updated_at: string | null
         }
@@ -132,6 +133,7 @@ export type Database = {
           currency?: string | null
           provider?: string | null
           payment_id?: string | null
+          budget_range?: string | null
           created_at?: string | null
           updated_at?: string | null
         }
@@ -149,6 +151,7 @@ export type Database = {
           currency?: string | null
           provider?: string | null
           payment_id?: string | null
+          budget_range?: string | null
           created_at?: string | null
           updated_at?: string | null
         }

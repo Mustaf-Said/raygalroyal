@@ -20,7 +20,7 @@ export async function GET(req: NextRequest) {
   try {
     let query = supabase
       .from("project_orders")
-      .select("id, plan, description, file_url, customer_email, service, language, status, amount, currency, provider, payment_id")
+      .select("id, plan, description, file_url, customer_email, service, language, status, amount, currency, provider, payment_id, budget_range")
       .order("created_at", { ascending: false })
 
     if (status && status !== "all") {

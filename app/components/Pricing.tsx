@@ -2,144 +2,35 @@
 
 import { useState } from "react"
 import { motion } from "framer-motion"
-import { Check, Sparkles, Zap, Rocket } from "lucide-react"
+import { Check, Sparkles, Zap, Rocket, Gift, Clock, Wallet } from "lucide-react"
 import { useLanguage } from "./LanguageProvider"
 import { useModals } from "./ModalProvider"
 import { cn } from "@/lib/utils"
-
-const PRICES = { basic: 1499, pro: 2999 }
 
 // The 25% discount toggle is hidden for now. Set to true to show it again
 // (and set DISCOUNT_ENABLED=true in Vercel so the server applies the coupon).
 const SHOW_DISCOUNT_TOGGLE = false
 
-const formatPrice = (n: number) => n.toLocaleString('en-US')
-const getDiscounted = (base: number) => Math.round(base * 0.75)
-const getSavings = (base: number) => Math.round(base * 0.25)
+type PlanKey = "support" | "basic" | "pro" | "enterprise"
+
+const BADGE_ICONS = [Gift, Clock, Wallet]
 
 export default function Pricing() {
-  const { t, language } = useLanguage()
+  const { t } = useLanguage()
   const { openOrderModal } = useModals()
 
   const [discountActive, setDiscountActive] = useState(false)
-  const [supportAmount, setSupportAmount] = useState("")
-  const [supportError, setSupportError] = useState<string | null>(null)
-  const [supportLoading, setSupportLoading] = useState(false)
-  const [checkoutLoading, setCheckoutLoading] = useState<string | null>(null)
 
-  const getErrorMessage = (value: unknown, fallback: string) => {
-    if (typeof value === "string" && value.trim()) return value
-    if (value && typeof value === "object") {
-      const record = value as Record<string, unknown>
-      if (typeof record.message === "string" && record.message.trim()) return record.message
-      if (typeof record.details === "string" && record.details.trim()) return record.details
-    }
-    return fallback
-  }
-
-  const handleSupportPayNow = async () => {
-    const parsedAmount = Number(supportAmount)
-    if (!Number.isFinite(parsedAmount) || parsedAmount < 10) {
-      setSupportError(t.pricing.invalidAmount)
-      return
-    }
-    setSupportError(null)
-    try {
-      setSupportLoading(true)
-      const createOrderResponse = await fetch("/api/create-order", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          plan: "support",
-          custom_amount: parsedAmount,
-          amount: parsedAmount,
-          currency: "SEK",
-          status: "pending",
-          language,
-          description: t.pricing.supportDescription,
-        }),
-      })
-      const createOrderPayload = await createOrderResponse.json()
-      if (!createOrderResponse.ok || !createOrderPayload?.data?.id) {
-        const message = getErrorMessage(createOrderPayload?.error, t.pricing.checkoutErrors.createOrder)
-        throw new Error(message)
-      }
-      const response = await fetch("/api/create-checkout-session", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          provider: "stripe",
-          orderId: createOrderPayload.data.id,
-          plan: "support",
-          customAmount: parsedAmount,
-          isCustom: true,
-          language,
-        }),
-      })
-      const payload = await response.json()
-      if (!response.ok || !payload?.url) {
-        const message = getErrorMessage(payload?.error, t.pricing.checkoutErrors.startCheckout)
-        throw new Error(message)
-      }
-      window.location.href = payload.url
-    } catch (error) {
-      console.error(error)
-      setSupportError(
-        error instanceof Error && error.message
-          ? error.message
-          : t.pricing.checkoutErrors.retry
-      )
-    } finally {
-      setSupportLoading(false)
-    }
-  }
-
-  const handleCheckout = async (plan: string) => {
-    // Enterprise always goes through the order modal — no direct checkout
-    if (plan === 'enterprise') {
-      openOrderModal(null, plan)
-      return
-    }
-
-    try {
-      setCheckoutLoading(plan)
-      const res = await fetch('/api/checkout', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          plan,
-          discountActive,
-          successUrl: window.location.origin + '/?checkout=success',
-          cancelUrl: window.location.origin + '/pricing',
-        }),
-      })
-      const { url, error } = await res.json()
-      if (error || !url) {
-        alert(error ?? t.pricing.checkoutErrors.startCheckout)
-        return
-      }
-      window.location.href = url
-    } catch {
-      alert(t.pricing.checkoutErrors.retry)
-    } finally {
-      setCheckoutLoading(null)
-    }
-  }
-
-  const plans = [
-    { key: "support", icon: Check, color: "emerald" },
-    { key: "basic", icon: Zap, color: "blue" },
-    { key: "pro", icon: Sparkles, color: "indigo", popular: true },
-    { key: "enterprise", icon: Rocket, color: "purple" },
+  const plans: { key: PlanKey; icon: typeof Check; popular?: boolean }[] = [
+    { key: "support", icon: Check },
+    { key: "basic", icon: Zap },
+    { key: "pro", icon: Sparkles, popular: true },
+    { key: "enterprise", icon: Rocket },
   ]
 
   const renderCard = (plan: (typeof plans)[number], index: number) => {
-    const planText = t.pricing[plan.key as keyof typeof t.pricing] as { name: string; price: string; features: readonly string[] }
+    const planText = t.pricing[plan.key] as { name: string; features: readonly string[] }
     const Icon = plan.icon
-    const isSupportPlan = plan.key === "support"
-    const isEnterprise = plan.key === "enterprise"
-    const isPaidFixed = plan.key === "basic" || plan.key === "pro"
-    const basePrice = isPaidFixed ? PRICES[plan.key as keyof typeof PRICES] : 0
 
     return (
       <motion.div
@@ -170,75 +61,23 @@ export default function Pricing() {
 
         <h3 className="text-lg font-bold mb-1.5">{planText.name}</h3>
 
-        <div className="flex flex-col mb-5">
-          {isSupportPlan ? (
-            <div className="space-y-2">
-              <input
-                type="number"
-                inputMode="decimal"
-                min={10}
-                value={supportAmount}
-                onChange={(e) => {
-                  setSupportAmount(e.target.value)
-                  if (supportError) setSupportError(null)
-                }}
-                placeholder={t.pricing.enterAmount}
-                className="w-full px-3 py-2 rounded-xl border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800/50 text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-blue-600"
-              />
-              <p className="text-xs font-medium text-gray-500 dark:text-gray-400">
-                {t.pricing.supportHelper}
-              </p>
-              <p className="text-xs font-medium text-amber-700 dark:text-amber-300">
-                {t.pricing.agreementMessage}
-              </p>
-              {supportError && (
-                <p className="text-xs font-medium text-red-600 dark:text-red-400">
-                  {supportError}
-                </p>
-              )}
-            </div>
-          ) : isPaidFixed ? (
-            <div className="min-h-14">
-              {discountActive && (
-                <p className="text-gray-500 line-through text-xs animate-fade-in">
-                  ${formatPrice(basePrice)}
-                </p>
-              )}
-              <div className="flex items-baseline gap-1">
-                <span className={cn(
-                  "text-xs font-bold opacity-70",
-                  plan.popular ? "text-white" : ""
-                )}>
-                  {t.pricing.perProject}
-                </span>
-                <span className="text-gray-400 text-sm font-bold">$</span>
-                <span className={cn(
-                  "text-2xl font-black transition-all duration-300",
-                  discountActive ? "text-blue-400" : (plan.popular ? "text-white" : "text-gray-900 dark:text-white")
-                )}>
-                  {discountActive ? formatPrice(getDiscounted(basePrice)) : formatPrice(basePrice)}
-                </span>
-
-              </div>
-              {discountActive && (
-                <p className="text-green-400 text-xs font-semibold mt-1 animate-fade-in">
-                  {t.pricing.discount.save_text.replace('{amount}', `$${formatPrice(getSavings(basePrice))}`)}
-                </p>
-              )}
-            </div>
-          ) : (
-            // Enterprise
-            <>
-              <div className="flex items-baseline gap-1">
-                <span className="text-xs font-bold opacity-70">{t.pricing.perProject}</span>
-                <span className="text-2xl font-black">{t.pricing.enterprise.price}</span>
-              </div>
-              {discountActive && (
-                <span className="inline-block bg-green-500/10 text-green-400 text-xs font-semibold px-2 py-0.5 rounded-full mt-2 animate-fade-in">
-                  {t.pricing.discount.enterprise_badge}
-                </span>
-              )}
-            </>
+        <div className="min-h-14 mb-5">
+          <p className={cn(
+            "text-sm font-medium",
+            plan.popular ? "text-white/80" : "text-gray-500 dark:text-gray-400"
+          )}>
+            {t.quote.taglines[plan.key]}
+          </p>
+          <span className={cn(
+            "inline-block mt-2 text-xs font-bold px-2.5 py-1 rounded-full",
+            plan.popular ? "bg-white/15 text-white" : "bg-blue-50 dark:bg-blue-900/20 text-blue-600 dark:text-blue-400"
+          )}>
+            {t.quote.priceLabel}
+          </span>
+          {SHOW_DISCOUNT_TOGGLE && discountActive && plan.key !== "support" && (
+            <span className="block w-fit bg-green-500/10 text-green-400 text-xs font-semibold px-2 py-0.5 rounded-full mt-2 animate-fade-in">
+              {t.pricing.discount.enterprise_badge}
+            </span>
           )}
         </div>
 
@@ -257,12 +96,8 @@ export default function Pricing() {
         </div>
 
         <button
-          onClick={() => {
-            if (isSupportPlan) { void handleSupportPayNow(); return }
-            void handleCheckout(plan.key)
-          }}
-          disabled={(isSupportPlan && supportLoading) || checkoutLoading === plan.key}
-          className="w-full py-2.5 rounded-xl font-black text-sm transition-all duration-300 active:scale-95 disabled:opacity-60 disabled:pointer-events-none relative overflow-hidden group cursor-pointer"
+          onClick={() => openOrderModal(null, plan.key)}
+          className="w-full py-2.5 rounded-xl font-black text-sm transition-all duration-300 active:scale-95 relative overflow-hidden group cursor-pointer"
           style={plan.popular ? {
             background: "rgba(255,255,255,0.95)",
             color: "#0f0c29",
@@ -283,16 +118,7 @@ export default function Pricing() {
             }} />
           <span className="absolute inset-0 opacity-0 group-hover:opacity-100 transition-opacity duration-500 rounded-xl blur-md -z-10"
             style={{ background: "linear-gradient(135deg, #2563eb, #c026d3)" }} />
-          <span className="relative z-10 tracking-wide">
-            {isSupportPlan
-              ? (supportLoading ? t.pricing.redirecting : t.pricing.payNow)
-              : checkoutLoading === plan.key
-                ? t.pricing.redirecting
-                : isEnterprise
-                  ? (discountActive ? t.pricing.discount.enterprise_cta : t.pricing.choose)
-                  : (discountActive ? t.pricing.discount.cta_discount : t.pricing.choose)
-            }
-          </span>
+          <span className="relative z-10 tracking-wide">{t.quote.cta}</span>
         </button>
       </motion.div>
     )
@@ -301,7 +127,7 @@ export default function Pricing() {
   return (
     <section id="pricing" className="py-20 mb-5 bg-white dark:bg-gray-950 overflow-hidden">
       <div className="max-w-7xl mx-auto px-6">
-        <div className="text-center max-w-3xl mx-auto mb-10">
+        <div className="text-center max-w-3xl mx-auto mb-8">
           <motion.h2
             initial={{ opacity: 0, y: 20 }}
             whileInView={{ opacity: 1, y: 0 }}
@@ -321,48 +147,65 @@ export default function Pricing() {
           </motion.p>
         </div>
 
-        {/* Discount toggle — above all 4 cards (hidden while SHOW_DISCOUNT_TOGGLE is false) */}
+        {/* Trust badges */}
+        <motion.div
+          initial={{ opacity: 0, y: 10 }}
+          whileInView={{ opacity: 1, y: 0 }}
+          viewport={{ once: true }}
+          transition={{ delay: 0.2 }}
+          className="flex flex-wrap items-center justify-center gap-3 mb-16"
+        >
+          {t.quote.badges.map((badge: string, i: number) => {
+            const BadgeIcon = BADGE_ICONS[i] ?? Check
+            return (
+              <span
+                key={badge}
+                className="inline-flex items-center gap-2 px-4 py-2 rounded-full border border-gray-200 dark:border-gray-800 bg-gray-50 dark:bg-gray-900 text-sm font-semibold text-gray-700 dark:text-gray-300"
+              >
+                <BadgeIcon className="w-4 h-4 text-blue-600 dark:text-blue-400" />
+                {badge}
+              </span>
+            )
+          })}
+        </motion.div>
+
+        {/* Discount toggle (hidden while SHOW_DISCOUNT_TOGGLE is false) */}
         {SHOW_DISCOUNT_TOGGLE && (
-        <div className="flex items-center justify-center gap-3 mb-16">
-          <span className={cn(
-            "text-sm font-medium transition-colors duration-200",
-            !discountActive ? "text-gray-900 dark:text-white" : "text-gray-500"
-          )}>
-            {t.pricing.discount.regular_label}
-          </span>
-
-          <button
-            role="switch"
-            aria-checked={discountActive}
-            onClick={() => setDiscountActive(v => !v)}
-            className={cn(
-              "relative w-14 h-7 rounded-full border transition-all duration-300 focus:outline-none focus:ring-2 focus:ring-blue-500 cursor-pointer",
-              discountActive ? "bg-blue-600 border-blue-600" : "bg-gray-200 dark:bg-gray-800 border-gray-300 dark:border-gray-600"
-            )}
-          >
+          <div className="flex items-center justify-center gap-3 -mt-8 mb-16">
             <span className={cn(
-              "absolute top-0.5 left-0.5 w-6 h-6 bg-white rounded-full shadow-md transition-transform duration-300",
-              discountActive ? "translate-x-7" : "translate-x-0"
-            )} />
-          </button>
+              "text-sm font-medium transition-colors duration-200",
+              !discountActive ? "text-gray-900 dark:text-white" : "text-gray-500"
+            )}>
+              {t.pricing.discount.regular_label}
+            </span>
 
-          <span className={cn(
-            "text-sm font-medium transition-colors duration-200",
-            discountActive ? "text-gray-900 dark:text-white" : "text-gray-500"
-          )}>
-            {t.pricing.discount.toggle_label}
-          </span>
+            <button
+              role="switch"
+              aria-checked={discountActive}
+              onClick={() => setDiscountActive(v => !v)}
+              className={cn(
+                "relative w-14 h-7 rounded-full border transition-all duration-300 focus:outline-none focus:ring-2 focus:ring-blue-500 cursor-pointer",
+                discountActive ? "bg-blue-600 border-blue-600" : "bg-gray-200 dark:bg-gray-800 border-gray-300 dark:border-gray-600"
+              )}
+            >
+              <span className={cn(
+                "absolute top-0.5 left-0.5 w-6 h-6 bg-white rounded-full shadow-md transition-transform duration-300",
+                discountActive ? "translate-x-7" : "translate-x-0"
+              )} />
+            </button>
 
-          <span className="bg-blue-600 text-center text-white text-xs font-bold px-3 py-1 rounded-full uppercase tracking-wide animate-pulse">
-            {t.pricing.discount.badge}
-          </span>
-        </div>
+            <span className={cn(
+              "text-sm font-medium transition-colors duration-200",
+              discountActive ? "text-gray-900 dark:text-white" : "text-gray-500"
+            )}>
+              {t.pricing.discount.toggle_label}
+            </span>
+
+            <span className="bg-blue-600 text-center text-white text-xs font-bold px-3 py-1 rounded-full uppercase tracking-wide animate-pulse">
+              {t.pricing.discount.badge}
+            </span>
+          </div>
         )}
-        {!SHOW_DISCOUNT_TOGGLE && <div className="mb-16" />}
-
-        <div aria-live="polite" className="sr-only">
-          {discountActive ? t.pricing.discount.discount_applied : ''}
-        </div>
 
         {/* All 4 cards in one row */}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
