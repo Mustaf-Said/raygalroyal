@@ -22,30 +22,12 @@ CREATE TABLE IF NOT EXISTS project_orders (
 -- Enable Row Level Security
 ALTER TABLE project_orders ENABLE ROW LEVEL SECURITY;
 
--- Policy: Allow inserts from anyone (public/anon)
+-- No public (anon) policies on purpose: the browser must not read or edit orders.
+-- All access goes through the Next.js API routes with the service role key.
+-- See supabase/migrations/20261211000000_lock_project_orders.sql
 DROP POLICY IF EXISTS "Allow public order insert" ON project_orders;
-CREATE POLICY "Allow public order insert"
-ON project_orders
-FOR INSERT
-TO anon
-WITH CHECK (true);
-
--- Policy: Allow updates from anyone (needed to update payment info)
 DROP POLICY IF EXISTS "Allow public order update" ON project_orders;
-CREATE POLICY "Allow public order update"
-ON project_orders
-FOR UPDATE
-TO anon
-USING (true)
-WITH CHECK (true);
-
--- Policy: Allow selects from anyone (needed for success page)
 DROP POLICY IF EXISTS "Allow public order select" ON project_orders;
-CREATE POLICY "Allow public order select"
-ON project_orders
-FOR SELECT
-TO anon
-USING (true);
 
 -- Migration safety block for existing databases that were created without updated_at.
 ALTER TABLE project_orders

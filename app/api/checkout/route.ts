@@ -11,6 +11,9 @@ const PLANS = {
 } as const
 
 const DISCOUNT_COUPON_ID = 'DISCOUNT25'
+// The 25% discount is switched off. Set DISCOUNT_ENABLED=true in Vercel to turn it back on
+// (and set SHOW_DISCOUNT_TOGGLE = true in app/components/Pricing.tsx).
+const DISCOUNT_ENABLED = process.env.DISCOUNT_ENABLED === 'true'
 
 export async function POST(req: NextRequest) {
   try {
@@ -51,16 +54,14 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ url: session.url })
     }
 
-    // Paid plans: determine amount
-    let amountInCents = planConfig.amount as number | null
-    if (!amountInCents && customAmount) {
-      amountInCents = Math.round(parseFloat(customAmount) * 100)
-    }
-    if (!amountInCents || amountInCents < 50) {
-      return NextResponse.json({ error: 'Invalid amount' }, { status: 400 })
+    // Paid plans: the amount always comes from the server, never from the browser.
+    // Plans without a fixed price (Enterprise) must go through the order/quote flow.
+    const amountInCents = planConfig.amount as number | null
+    if (!amountInCents) {
+      return NextResponse.json({ error: 'This plan requires a custom quote' }, { status: 400 })
     }
 
-    const applyDiscount = Boolean(discountActive) && planConfig.discountEligible
+    const applyDiscount = DISCOUNT_ENABLED && Boolean(discountActive) && planConfig.discountEligible
 
     const session = await stripe.checkout.sessions.create({
       payment_method_types: ['card'],
