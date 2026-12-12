@@ -8,6 +8,19 @@ const ALLOWED_PLANS = new Set(["support", "basic", "pro", "enterprise"])
 // Orders in these states can no longer be edited from the browser.
 const LOCKED_STATUSES = new Set(["paid", "completed", "cancelled", "refunded"])
 const ALLOWED_BUDGETS = new Set(["notSure", "under500", "b500_1500", "b1500_3000", "over3000"])
+const PLAN_LABELS: Record<string, string> = {
+  support: "Support",
+  basic: "Standard",
+  pro: "Professional",
+  enterprise: "Enterprise",
+}
+const BUDGET_LABELS: Record<string, string> = {
+  notSure: "Not sure yet",
+  under500: "Under $500",
+  b500_1500: "$500 – $1,500",
+  b1500_3000: "$1,500 – $3,000",
+  over3000: "$3,000+",
+}
 // New requests wait for a price agreed in chat (no payment at this point).
 const NEW_REQUEST_STATUS = "quote_requested"
 
@@ -107,9 +120,9 @@ export async function POST(req: Request) {
         type: "quote_request",
         details: {
           Reference: data.id.slice(0, 8).toUpperCase(),
-          Package: data.plan ?? "",
+          Package: PLAN_LABELS[data.plan ?? ""] ?? data.plan ?? "",
           Service: data.service ?? "",
-          Budget: data.budget_range ?? "Not given",
+          Budget: BUDGET_LABELS[data.budget_range ?? ""] ?? "Not given",
           Email: data.customer_email ?? "",
           Language: data.language ?? "",
           Details: data.description ?? "",
