@@ -335,7 +335,7 @@ export default function AdminPaymentsPage() {
                     <td className="py-3">{order.service}</td>
                     <td className="py-3 uppercase">{order.provider}</td>
                     <td className="py-3">{order.budget_range ? BUDGET_LABELS[order.budget_range] ?? order.budget_range : "-"}</td>
-                    <td className="py-3">{order.amount ? `$${order.amount}` : "-"}</td>
+                    <td className="py-3">{order.amount ? money(order.amount, order.currency || "USD") : "-"}</td>
                     <td className="py-3 capitalize">{order.status?.replace(/_/g, " ")}</td>
                     <td className="py-3 align-top">{renderQuoteCell(order)}</td>
                   </tr>
