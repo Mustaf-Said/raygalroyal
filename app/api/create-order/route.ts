@@ -6,7 +6,7 @@ type ProjectOrderInsert = Database["public"]["Tables"]["project_orders"]["Insert
 
 const ALLOWED_PLANS = new Set(["support", "basic", "pro", "enterprise"])
 // Orders in these states can no longer be edited from the browser.
-const LOCKED_STATUSES = new Set(["paid", "completed", "cancelled", "refunded"])
+const LOCKED_STATUSES = new Set(["paid", "completed", "cancelled", "refunded", "quote_sent", "deposit_paid", "balance_due"])
 const ALLOWED_BUDGETS = new Set(["notSure", "under500", "b500_1500", "b1500_3000", "over3000"])
 const PLAN_LABELS: Record<string, string> = {
   support: "Support",

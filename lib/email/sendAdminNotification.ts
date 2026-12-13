@@ -1,6 +1,6 @@
 import { sendResendEmail } from "@/lib/emails"
 
-type AdminNotificationType = "review" | "freelancer_application" | "freelancer_message" | "quote_request"
+type AdminNotificationType = "review" | "freelancer_application" | "freelancer_message" | "quote_request" | "quote_deposit_paid" | "quote_paid"
 
 type NotificationCopy = {
   subject: string
@@ -26,6 +26,18 @@ const NOTIFICATIONS: Record<AdminNotificationType, NotificationCopy> = {
     subject: "New Quote Request",
     message: "A customer asked for a quote.",
     followUp: "Reply to the customer by email or WhatsApp to agree on the price.",
+    adminPath: "/admin/payments",
+  },
+  quote_deposit_paid: {
+    subject: "Deposit Paid – Start the Project",
+    message: "A customer paid the 50% deposit for their quote.",
+    followUp: "Start the work. When it's done, click 'Request final 50%' in the admin panel.",
+    adminPath: "/admin/payments",
+  },
+  quote_paid: {
+    subject: "Project Fully Paid",
+    message: "A customer paid the final 50%. The project is fully paid.",
+    followUp: "Deliver the final files or launch the project.",
     adminPath: "/admin/payments",
   },
   freelancer_message: {
