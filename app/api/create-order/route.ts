@@ -1,12 +1,28 @@
 import { createClient } from "@supabase/supabase-js"
 import type { Database } from "@/lib/database.types"
+import { sendAdminNotification } from "@/lib/email/sendAdminNotification"
 
 type ProjectOrderInsert = Database["public"]["Tables"]["project_orders"]["Insert"]
 
-const MIN_CUSTOM_AMOUNT = 10
 const ALLOWED_PLANS = new Set(["support", "basic", "pro", "enterprise"])
 // Orders in these states can no longer be edited from the browser.
-const LOCKED_STATUSES = new Set(["paid", "completed", "cancelled", "refunded"])
+const LOCKED_STATUSES = new Set(["paid", "completed", "cancelled", "refunded", "quote_sent", "deposit_paid", "balance_due"])
+const ALLOWED_BUDGETS = new Set(["notSure", "under500", "b500_1500", "b1500_3000", "over3000"])
+const PLAN_LABELS: Record<string, string> = {
+  support: "Support",
+  basic: "Standard",
+  pro: "Professional",
+  enterprise: "Enterprise",
+}
+const BUDGET_LABELS: Record<string, string> = {
+  notSure: "Not sure yet",
+  under500: "Under $500",
+  b500_1500: "$500 – $1,500",
+  b1500_3000: "$1,500 – $3,000",
+  over3000: "$3,000+",
+}
+// New requests wait for a price agreed in chat (no payment at this point).
+const NEW_REQUEST_STATUS = "quote_requested"
 
 type CreateOrderBody = {
   id?: unknown
@@ -16,8 +32,7 @@ type CreateOrderBody = {
   customer_email?: unknown
   service?: unknown
   language?: unknown
-  custom_amount?: unknown
-  amount?: unknown
+  budget_range?: unknown
 }
 
 const asText = (value: unknown, maxLength: number) =>
@@ -43,6 +58,7 @@ export async function POST(req: Request) {
 
   // Only copy fields the customer is allowed to set.
   // status, amount, currency, provider and payment_id are decided by the server.
+  const budget = asText(body.budget_range, 32)
   const payload: ProjectOrderInsert = {
     plan,
     description: asText(body.description, 5000),
@@ -50,23 +66,11 @@ export async function POST(req: Request) {
     customer_email: asText(body.customer_email, 320),
     service: asText(body.service, 64),
     language: asText(body.language, 8),
-    custom_amount: null,
-    amount: null,
+    budget_range: budget && ALLOWED_BUDGETS.has(budget) ? budget : null,
   }
 
-  if (plan === "support") {
-    const amount = Number(body.custom_amount ?? body.amount)
-
-    if (!Number.isFinite(amount) || amount < MIN_CUSTOM_AMOUNT) {
-      return Response.json(
-        { error: `Invalid custom amount. Minimum is ${MIN_CUSTOM_AMOUNT}.` },
-        { status: 400 }
-      )
-    }
-
-    payload.custom_amount = amount
-    payload.amount = amount
-    payload.currency = "SEK"
+  if (!payload.customer_email || !payload.description) {
+    return Response.json({ error: "Email and project details are required" }, { status: 400 })
   }
 
   const orderId = typeof body.id === "string" && body.id.trim().length > 0 ? body.id.trim() : null
@@ -98,7 +102,7 @@ export async function POST(req: Request) {
   } else {
     query = supabase
       .from("project_orders")
-      .insert({ ...payload, status: "pending" })
+      .insert({ ...payload, status: NEW_REQUEST_STATUS })
       .select()
       .single()
   }
@@ -106,24 +110,29 @@ export async function POST(req: Request) {
   const { data, error } = await query
 
   if (error) {
-    const errorMessage = error.message || "Failed to create order"
-    const customAmountColumnMissing =
-      (error.code === "42703" && errorMessage.toLowerCase().includes("custom_amount")) ||
-      errorMessage.toLowerCase().includes("custom_amount")
-
-    if (customAmountColumnMissing) {
-      return Response.json(
-        {
-          error: "Database schema missing project_orders.custom_amount column",
-          details: "Run supabase_setup.sql to add custom_amount before using the Support plan.",
-          code: error.code,
-        },
-        { status: 500 }
-      )
-    }
-
     console.error("create-order error:", error)
     return Response.json({ error: "Failed to save order" }, { status: 500 })
+  }
+
+  if (!orderId && data) {
+    try {
+      await sendAdminNotification({
+        type: "quote_request",
+        details: {
+          Reference: data.id.slice(0, 8).toUpperCase(),
+          Package: PLAN_LABELS[data.plan ?? ""] ?? data.plan ?? "",
+          Service: data.service ?? "",
+          Budget: BUDGET_LABELS[data.budget_range ?? ""] ?? "Not given",
+          Email: data.customer_email ?? "",
+          Language: data.language ?? "",
+          Details: data.description ?? "",
+          File: data.file_url ?? "",
+        },
+      })
+    } catch (notifyError) {
+      // The request is saved; a failed email must not fail the customer's request.
+      console.error("Quote request notification failed:", notifyError)
+    }
   }
 
   return Response.json({ data })

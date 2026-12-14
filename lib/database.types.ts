@@ -115,6 +115,7 @@ export type Database = {
           currency: string | null
           provider: string | null
           payment_id: string | null
+          budget_range: string | null
           created_at: string | null
           updated_at: string | null
         }
@@ -132,6 +133,7 @@ export type Database = {
           currency?: string | null
           provider?: string | null
           payment_id?: string | null
+          budget_range?: string | null
           created_at?: string | null
           updated_at?: string | null
         }
@@ -149,8 +151,69 @@ export type Database = {
           currency?: string | null
           provider?: string | null
           payment_id?: string | null
+          budget_range?: string | null
           created_at?: string | null
           updated_at?: string | null
+        }
+        Relationships: []
+      }
+      quotes: {
+        Row: {
+          id: string
+          order_id: string
+          access_token: string
+          total_amount: number
+          deposit_amount: number
+          balance_amount: number
+          currency: string
+          scope: string | null
+          delivery_days: number | null
+          expires_at: string | null
+          status: string
+          deposit_session_id: string | null
+          deposit_paid_at: string | null
+          balance_session_id: string | null
+          balance_paid_at: string | null
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id?: string
+          order_id: string
+          access_token: string
+          total_amount: number
+          deposit_amount: number
+          balance_amount: number
+          currency?: string
+          scope?: string | null
+          delivery_days?: number | null
+          expires_at?: string | null
+          status?: string
+          deposit_session_id?: string | null
+          deposit_paid_at?: string | null
+          balance_session_id?: string | null
+          balance_paid_at?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          order_id?: string
+          access_token?: string
+          total_amount?: number
+          deposit_amount?: number
+          balance_amount?: number
+          currency?: string
+          scope?: string | null
+          delivery_days?: number | null
+          expires_at?: string | null
+          status?: string
+          deposit_session_id?: string | null
+          deposit_paid_at?: string | null
+          balance_session_id?: string | null
+          balance_paid_at?: string | null
+          created_at?: string
+          updated_at?: string
         }
         Relationships: []
       }

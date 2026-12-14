@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server"
 import Stripe from "stripe"
+import { recordQuotePayment } from "@/lib/quotes/server"
 import {
   fulfillPaidOrder,
   markDomainOrderPaid,
@@ -133,6 +134,13 @@ async function handleStripeWebhook(req: NextRequest) {
 
   if (event.type === "checkout.session.completed") {
     const session = event.data.object as Stripe.Checkout.Session
+
+    // Quote payments (50% deposit / final 50%) are handled separately.
+    if (session.metadata?.quote_id) {
+      await recordQuotePayment(session)
+      return NextResponse.json({ received: true })
+    }
+
     const orderId = session.client_reference_id || session.metadata?.orderId
 
     if (orderId && session.id) {

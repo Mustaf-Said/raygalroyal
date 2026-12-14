@@ -2,15 +2,17 @@
 
 import { useState, useEffect } from "react"
 import { motion, AnimatePresence } from "framer-motion"
-import { X, ChevronRight, ChevronLeft, Check, Globe, Code, Layout, Cpu, Cloud, ShieldCheck, CreditCard, Upload, File as FileIcon, Loader2 } from "lucide-react"
+import { X, ChevronRight, ChevronLeft, Check, Globe, Code, Layout, Cpu, Cloud, ShieldCheck, Upload, File as FileIcon, Loader2, MessageCircle, Send } from "lucide-react"
 import { useLanguage } from "./LanguageProvider"
 import { cn } from "@/lib/utils"
 
-type Step = "service" | "details" | "package" | "payment"
+type Step = "service" | "details" | "package" | "sent"
 type PackageKey = "support" | "basic" | "pro" | "enterprise"
+type BudgetKey = "notSure" | "under500" | "b500_1500" | "b1500_3000" | "over3000"
 
 const PACKAGE_KEYS: PackageKey[] = ["support", "basic", "pro", "enterprise"]
-const MIN_SUPPORT_AMOUNT = 10
+const BUDGET_KEYS: BudgetKey[] = ["notSure", "under500", "b500_1500", "b1500_3000", "over3000"]
+const WHATSAPP_NUMBER = "46722889588"
 const MIN_PROJECT_DETAILS_LENGTH = 10
 const EMAIL_REGEX = /^[a-zA-Z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-zA-Z0-9-]+(?:\.[a-zA-Z0-9-]+)+$/
 
@@ -28,7 +30,6 @@ export default function OrderFlow({
   onClose,
   preselectedService = null,
   preselectedPackage = null,
-  preselectedCustomAmount = null,
 }: {
   isOpen: boolean;
   onClose: () => void;
@@ -46,14 +47,12 @@ export default function OrderFlow({
   const [emailError, setEmailError] = useState<string | null>(null)
   const [emailTouched, setEmailTouched] = useState(false)
   const [selectedPackage, setSelectedPackage] = useState<string | null>(preselectedPackage)
+  const [budgetRange, setBudgetRange] = useState<BudgetKey | null>(null)
   const [file, setFile] = useState<File | null>(null)
   const [isUploading, setIsUploading] = useState(false)
   const [uploadWarning, setUploadWarning] = useState<string | null>(null)
-  const [loadingProvider, setLoadingProvider] = useState<"stripe" | null>(null)
-  const [paymentError, setPaymentError] = useState<string | null>(null)
+  const [submitError, setSubmitError] = useState<string | null>(null)
   const [orderId, setOrderId] = useState<string | null>(null)
-  const [customAmount, setCustomAmount] = useState("")
-  const [customAmountError, setCustomAmountError] = useState<string | null>(null)
 
   useEffect(() => {
     if (preselectedService) {
@@ -63,18 +62,18 @@ export default function OrderFlow({
     if (preselectedPackage) {
       setSelectedPackage(preselectedPackage)
     }
-    if (typeof preselectedCustomAmount === "number" && Number.isFinite(preselectedCustomAmount)) {
-      setCustomAmount(preselectedCustomAmount.toString())
-      setCustomAmountError(null)
-    }
-  }, [preselectedService, preselectedPackage, preselectedCustomAmount, isOpen])
+  }, [preselectedService, preselectedPackage, isOpen])
 
-  const steps: Step[] = ["service", "details", "package", "payment"]
+  const steps: Step[] = ["service", "details", "package", "sent"]
   const currentStepIndex = steps.indexOf(step)
   const trimmedEmail = customerEmail.trim()
   const trimmedProjectDetails = projectDetails.trim()
   const isEmailValid = EMAIL_REGEX.test(trimmedEmail)
   const isProjectDetailsValid = trimmedProjectDetails.length >= MIN_PROJECT_DETAILS_LENGTH
+  const orderRef = orderId ? orderId.slice(0, 8).toUpperCase() : ""
+  const whatsappUrl = `https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent(
+    t.quote.sent.whatsappMessage.replace("{ref}", orderRef || "-")
+  )}`
 
   const validateEmail = (value: string) => {
     const normalized = value.trim()
@@ -104,6 +103,72 @@ export default function OrderFlow({
     }
   }
 
+  const submitQuoteRequest = async () => {
+    if (!selectedPackage) return
+
+    setIsUploading(true)
+    setUploadWarning(null)
+    setSubmitError(null)
+
+    try {
+      let fileUrl: string | null = null
+
+      if (file) {
+        try {
+          const formData = new FormData()
+          formData.append("file", file)
+
+          const uploadResponse = await fetch("/api/upload-file", {
+            method: "POST",
+            body: formData,
+          })
+          const uploadPayload = await uploadResponse.json()
+
+          if (!uploadResponse.ok) {
+            throw new Error(uploadPayload?.error || t.order.fileUpload.uploadFailed)
+          }
+
+          fileUrl = uploadPayload?.filePath || null
+        } catch (error) {
+          // The request is still sent without the file; the customer can share it later.
+          console.error("Upload failed:", error)
+          setUploadWarning(t.order.fileUpload.uploadFailed)
+        }
+      }
+
+      const createOrderResponse = await fetch("/api/create-order", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          id: orderId ?? undefined,
+          description: projectDetails,
+          file_url: fileUrl,
+          plan: selectedPackage,
+          customer_email: customerEmail,
+          service: selectedService,
+          language,
+          budget_range: budgetRange,
+        }),
+      })
+
+      const result = await createOrderResponse.json()
+
+      if (!createOrderResponse.ok || !result?.data?.id) {
+        console.error("Saving quote request failed:", result?.error)
+        setSubmitError(t.quote.sendFailed)
+        return
+      }
+
+      setOrderId(result.data.id)
+      setStep("sent")
+    } catch (error) {
+      console.error("Error sending quote request:", error)
+      setSubmitError(t.quote.sendFailed)
+    } finally {
+      setIsUploading(false)
+    }
+  }
+
   const handleNext = async () => {
     if (step === "service" && selectedService) setStep("details")
     else if (step === "details") {
@@ -119,164 +184,13 @@ export default function OrderFlow({
       setStep("package")
     }
     else if (step === "package" && selectedPackage) {
-      if (selectedPackage === "support") {
-        const parsedCustomAmount = Number(customAmount)
-
-        if (!Number.isFinite(parsedCustomAmount) || parsedCustomAmount < MIN_SUPPORT_AMOUNT) {
-          setCustomAmountError(t.pricing.invalidAmount)
-          return
-        }
-
-        setCustomAmountError(null)
-      }
-
-      setIsUploading(true)
-      setUploadWarning(null)
-      try {
-        let fileUrl = null
-
-        if (file) {
-          try {
-            const formData = new FormData()
-            formData.append("file", file)
-
-            const uploadResponse = await fetch("/api/upload-file", {
-              method: "POST",
-              body: formData,
-            })
-            const uploadPayload = await uploadResponse.json()
-
-            if (!uploadResponse.ok) {
-              throw new Error(uploadPayload?.error || t.order.fileUpload.uploadFailed)
-            }
-
-            fileUrl = uploadPayload?.filePath || null
-          } catch (error) {
-            console.error("Upload failed:", JSON.stringify(error, null, 2))
-            setUploadWarning(t.order.fileUpload.uploadContinueWarning)
-          }
-        }
-
-        try {
-          const parsedCustomAmount = Number(customAmount)
-          const isSupportPackage = selectedPackage === "support"
-
-          const orderData = {
-            description: projectDetails,
-            file_url: fileUrl,
-            plan: selectedPackage,
-            customer_email: customerEmail,
-            service: selectedService,
-            language: language,
-            status: "pending",
-            custom_amount: isSupportPackage && Number.isFinite(parsedCustomAmount) ? parsedCustomAmount : null,
-          }
-
-          const createOrderResponse = await fetch("/api/create-order", {
-            method: "POST",
-            headers: {
-              "Content-Type": "application/json"
-            },
-            body: JSON.stringify({
-              ...orderData,
-              id: orderId ?? undefined,
-            })
-          })
-
-          const result = await createOrderResponse.json()
-
-          if (!createOrderResponse.ok) {
-            console.error(result.error)
-            throw new Error(t.order.errors.detailsSaveFailed)
-          }
-
-          const res = { data: result.data, error: null }
-
-          if (res.error) {
-            console.error("Supabase error detail:", JSON.stringify(res.error, null, 2))
-            throw res.error
-          }
-          if (res.data) setOrderId(res.data.id)
-        } catch (error: unknown) {
-          console.error("Saving order failed full error:", error)
-          console.error("Saving order failed (JSON):", JSON.stringify(error, null, 2))
-          if (error instanceof Error && error.message) {
-            console.error("Error message:", error.message)
-          }
-          if (typeof error === "object" && error !== null && "details" in error) {
-            console.error("Error details:", (error as Record<string, unknown>).details)
-          }
-          if (typeof error === "object" && error !== null && "hint" in error) {
-            console.error("Error hint:", (error as Record<string, unknown>).hint)
-          }
-          if (!uploadWarning) {
-            setUploadWarning(t.order.errors.detailsSaveContinueWarning)
-          }
-        }
-
-        setStep("payment")
-      } catch (error) {
-        console.error("Error processing order:", JSON.stringify(error, null, 2))
-        setStep("payment")
-      } finally {
-        setIsUploading(false)
-      }
-    }
-  }
-
-  const handleCheckout = async (provider: "stripe") => {
-    if (!selectedPackage || !orderId) {
-      setPaymentError(t.order.errors.selectPackage)
-      return
-    }
-
-    setLoadingProvider(provider)
-    setPaymentError(null)
-
-    try {
-      const parsedCustomAmount = Number(customAmount)
-      const isSupportPackage = selectedPackage === "support"
-
-      if (isSupportPackage && (!Number.isFinite(parsedCustomAmount) || parsedCustomAmount < MIN_SUPPORT_AMOUNT)) {
-        setPaymentError(t.pricing.invalidAmount)
-        setLoadingProvider(null)
-        return
-      }
-
-      const response = await fetch("/api/create-checkout-session", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          provider,
-          orderId,
-          plan: selectedPackage,
-          isCustom: isSupportPackage,
-          customAmount: isSupportPackage ? parsedCustomAmount : undefined,
-          service: selectedService,
-          details: projectDetails,
-          email: customerEmail,
-          language,
-        }),
-      })
-
-      const payload = await response.json()
-
-      if (!response.ok || !payload?.url) {
-        throw new Error(payload?.error || t.order.errors.checkoutStart)
-      }
-
-      window.location.href = payload.url
-    } catch (error) {
-      console.error(error)
-      setPaymentError(t.order.errors.checkoutStart)
-      setLoadingProvider(null) // reset on error
+      await submitQuoteRequest()
     }
   }
 
   const handleBack = () => {
     if (step === "details") setStep("service")
     else if (step === "package") setStep("details")
-    else if (step === "payment") setStep("package")
   }
 
   const reset = () => {
@@ -289,12 +203,11 @@ export default function OrderFlow({
     setEmailError(null)
     setEmailTouched(false)
     setSelectedPackage(null)
+    setBudgetRange(null)
     setFile(null)
     setUploadWarning(null)
-    setPaymentError(null)
-    setCustomAmount("")
-    setCustomAmountError(null)
-    /*  setIsCreatingCheckout(false) */
+    setSubmitError(null)
+    setOrderId(null)
   }
 
   if (!isOpen) return null
@@ -321,13 +234,13 @@ export default function OrderFlow({
             <div>
               <h2 className="text-2xl font-black text-gray-900 dark:text-white">{t.order.title}</h2>
               <div className="flex items-center gap-2 mt-1">
-                {steps.map((s, i) => (
+                {steps.slice(0, 3).map((s, i) => (
                   <div key={s} className="flex items-center gap-2">
                     <div className={cn(
                       "w-2 h-2 rounded-full transition-colors",
                       steps.indexOf(s) <= currentStepIndex ? "bg-blue-600" : "bg-gray-200 dark:bg-gray-800"
                     )} />
-                    {i < steps.length - 1 && <div className="w-4 h-px bg-gray-100 dark:border-gray-800" />}
+                    {i < 2 && <div className="w-4 h-px bg-gray-100 dark:border-gray-800" />}
                   </div>
                 ))}
               </div>
@@ -504,7 +417,6 @@ export default function OrderFlow({
                   {PACKAGE_KEYS.map((pkg) => {
                     const p = t.pricing[pkg]
                     const isSelected = selectedPackage === pkg
-                    const isSupportPackage = pkg === "support"
                     return (
                       <button
                         key={pkg}
@@ -521,32 +433,8 @@ export default function OrderFlow({
                             <Check className="w-4 h-4" />
                           </div>
                         )}
-                        <div className="text-sm font-bold text-blue-600 uppercase tracking-widest mb-2">{p.name}</div>
-                        <div className="flex items-baseline gap-1 mb-6">
-                          {isSupportPackage ? (
-                            <span className="text-lg font-black text-gray-900 dark:text-white">{t.pricing.payNow}</span>
-                          ) : (
-                            <span className="text-3xl font-black text-gray-900 dark:text-white">{t.pricing.currency}{p.price}</span>
-                          )}
-                        </div>
-                        {isSupportPackage && (
-                          <div className="mb-6 space-y-2">
-                            <input
-                              type="number"
-                              min={MIN_SUPPORT_AMOUNT}
-                              inputMode="decimal"
-                              value={customAmount}
-                              onChange={(e) => {
-                                setCustomAmount(e.target.value)
-                                if (customAmountError) setCustomAmountError(null)
-                              }}
-                              onClick={(e) => e.stopPropagation()}
-                              placeholder={t.pricing.enterAmount}
-                              className="w-full px-4 py-3 rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-blue-600"
-                            />
-                            <p className="text-xs text-gray-500 dark:text-gray-400">{t.pricing.supportHelper}</p>
-                          </div>
-                        )}
+                        <div className="text-sm font-bold text-blue-600 uppercase tracking-widest mb-2 pr-6">{p.name}</div>
+                        <p className="text-sm text-gray-500 dark:text-gray-400 mb-6 min-h-10">{t.quote.taglines[pkg]}</p>
                         <ul className="space-y-3">
                           {p.features.slice(0, 3).map((f: string) => (
                             <li key={f} className="flex items-center gap-2 text-sm text-gray-600 dark:text-gray-400">
@@ -561,51 +449,89 @@ export default function OrderFlow({
                 </motion.div>
               )}
 
-              {step === "package" && customAmountError && (
-                <p className="mt-4 text-sm text-red-600 dark:text-red-400">{customAmountError}</p>
-              )}
-
-              {step === "package" && uploadWarning && (
-                <p className="mt-4 text-sm text-amber-700 dark:text-amber-300">{uploadWarning}</p>
-              )}
-
-              {step === "payment" && (
+              {step === "package" && (
                 <motion.div
-                  key="payment"
+                  key="budget"
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  exit={{ opacity: 0 }}
+                  className="mt-8 space-y-3"
+                >
+                  <label className="text-sm font-bold text-gray-500 uppercase tracking-wider">{t.quote.budget.label}</label>
+                  <div className="flex flex-wrap gap-2">
+                    {BUDGET_KEYS.map((key) => (
+                      <button
+                        key={key}
+                        type="button"
+                        onClick={() => setBudgetRange(budgetRange === key ? null : key)}
+                        className={cn(
+                          "px-4 py-2 rounded-full border-2 text-sm font-semibold transition-all",
+                          budgetRange === key
+                            ? "border-blue-600 bg-blue-50 dark:bg-blue-900/20 text-blue-700 dark:text-blue-300"
+                            : "border-gray-100 dark:border-gray-800 text-gray-600 dark:text-gray-400 hover:border-blue-200 dark:hover:border-blue-800"
+                        )}
+                      >
+                        {t.quote.budget.options[key]}
+                      </button>
+                    ))}
+                  </div>
+                </motion.div>
+              )}
+
+              {step === "package" && submitError && (
+                <p className="mt-4 text-sm text-red-600 dark:text-red-400">
+                  {submitError}{" "}
+                  <a href={whatsappUrl} target="_blank" rel="noopener noreferrer" className="underline font-semibold">
+                    {t.quote.sent.whatsapp}
+                  </a>
+                </p>
+              )}
+
+              {step === "sent" && (
+                <motion.div
+                  key="sent"
                   initial={{ opacity: 0, x: 20 }}
                   animate={{ opacity: 1, x: 0 }}
                   exit={{ opacity: 0, x: -20 }}
-                  className="max-w-md mx-auto space-y-8"
+                  className="max-w-lg mx-auto space-y-8 text-center"
                 >
-                  <div className="text-center">
-                    <div className="w-20 h-20 bg-blue-50 dark:bg-blue-900/20 rounded-full flex items-center justify-center text-blue-600 mx-auto mb-6">
-                      <ShieldCheck className="w-10 h-10" />
+                  <div>
+                    <div className="w-20 h-20 bg-green-50 dark:bg-green-900/20 rounded-full flex items-center justify-center text-green-600 mx-auto mb-6">
+                      <Check className="w-10 h-10" />
                     </div>
-                    <h3 className="text-2xl font-bold text-gray-900 dark:text-white mb-2">{t.order.steps.payment}</h3>
-                    <p className="text-gray-500">{t.order.paymentSubtitle}</p>
+                    <h3 className="text-2xl font-bold text-gray-900 dark:text-white mb-2">{t.quote.sent.title}</h3>
+                    <p className="text-gray-500">{t.quote.sent.message.replace("{email}", trimmedEmail)}</p>
+                    {orderRef && (
+                      <p className="mt-3 text-sm text-gray-400">
+                        {t.quote.sent.reference}: <span className="font-mono font-bold text-gray-700 dark:text-gray-300">{orderRef}</span>
+                      </p>
+                    )}
+                    {uploadWarning && (
+                      <p className="mt-3 text-sm text-amber-700 dark:text-amber-300">{uploadWarning}</p>
+                    )}
                   </div>
 
-                  <div className="space-y-4">
-                    {selectedPackage === "support" && (
-                      <div className="p-4 rounded-2xl bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800 text-sm font-semibold text-amber-800 dark:text-amber-300">
-                        {t.pricing.agreementMessage}
-                      </div>
-                    )}
-                    <button
-                      onClick={() => handleCheckout("stripe")}
-                      disabled={loadingProvider !== null || !selectedPackage}
-                      className="w-full p-6 bg-indigo-600 text-white font-bold rounded-2xl flex items-center justify-between hover:bg-indigo-700 transition-colors disabled:opacity-50 disabled:pointer-events-none"
-                    >
-                      <div className="flex items-center gap-4">
-                        <CreditCard className="w-6 h-6" />
-                        {loadingProvider === "stripe" ? t.order.redirecting : t.order.payWithStripe}
-                      </div>
-                      <ChevronRight className="w-5 h-5" />
-                    </button>
-                    {paymentError && (
-                      <p className="text-sm text-red-600 dark:text-red-400">{paymentError}</p>
-                    )}
+                  <div className="text-left p-6 rounded-2xl bg-gray-50 dark:bg-gray-800/50 border border-gray-100 dark:border-gray-800">
+                    <p className="text-sm font-bold text-gray-500 uppercase tracking-wider mb-4">{t.quote.sent.howItWorks}</p>
+                    <ol className="space-y-3">
+                      {t.quote.sent.steps.map((item: string, i: number) => (
+                        <li key={item} className="flex items-start gap-3 text-sm text-gray-700 dark:text-gray-300">
+                          <span className="w-6 h-6 shrink-0 rounded-full bg-blue-600 text-white text-xs font-bold flex items-center justify-center">{i + 1}</span>
+                          {item}
+                        </li>
+                      ))}
+                    </ol>
                   </div>
+
+                  <a
+                    href={whatsappUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="w-full p-5 bg-green-600 text-white font-bold rounded-2xl flex items-center justify-center gap-3 hover:bg-green-700 transition-colors"
+                  >
+                    <MessageCircle className="w-6 h-6" />
+                    {t.quote.sent.whatsapp}
+                  </a>
                 </motion.div>
               )}
             </AnimatePresence>
@@ -615,17 +541,24 @@ export default function OrderFlow({
           <div className="px-8 py-6 border-t border-gray-100 dark:border-gray-800 bg-gray-50 dark:bg-gray-900/50 flex items-center justify-between">
             <button
               onClick={handleBack}
-              disabled={step === "service" || isUploading}
+              disabled={step === "service" || step === "sent" || isUploading}
               className={cn(
                 "flex items-center gap-2 font-bold text-gray-500 hover:text-gray-900 dark:hover:text-white transition-colors disabled:opacity-50",
-                step === "service" && "opacity-0 pointer-events-none"
+                (step === "service" || step === "sent") && "invisible"
               )}
             >
               <ChevronLeft className="w-5 h-5" />
               {t.order.back}
             </button>
 
-            {step !== "payment" && (
+            {step === "sent" ? (
+              <button
+                onClick={() => { onClose(); reset(); }}
+                className="px-8 py-4 bg-blue-600 text-white font-bold rounded-2xl flex items-center gap-2 hover:bg-blue-700 transition-all shadow-xl shadow-blue-500/20 min-w-35 justify-center"
+              >
+                {t.quote.sent.close}
+              </button>
+            ) : (
               <button
                 onClick={handleNext}
                 disabled={
@@ -637,7 +570,15 @@ export default function OrderFlow({
                 className="px-8 py-4 bg-blue-600 text-white font-bold rounded-2xl flex items-center gap-2 hover:bg-blue-700 transition-all disabled:opacity-50 disabled:pointer-events-none shadow-xl shadow-blue-500/20 min-w-35 justify-center"
               >
                 {isUploading ? (
-                  <Loader2 className="w-5 h-5 animate-spin" />
+                  <>
+                    <Loader2 className="w-5 h-5 animate-spin" />
+                    {step === "package" && t.quote.sending}
+                  </>
+                ) : step === "package" ? (
+                  <>
+                    {t.quote.sendRequest}
+                    <Send className="w-5 h-5" />
+                  </>
                 ) : (
                   <>
                     {t.order.next}
