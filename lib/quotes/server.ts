@@ -98,6 +98,12 @@ const escapeHtml = (value: string) =>
     .replace(/"/g, "&quot;")
     .replace(/'/g, "&#39;")
 
+/** Long links: add invisible break points so email apps (e.g. Outlook) wrap them instead of cutting them off. */
+const wrappableUrl = (url: string) =>
+  escapeHtml(url)
+    .replace(/([/?=&])/g, "$1<wbr>")
+    .replace(/([a-f0-9]{16})(?=[a-f0-9])/g, "$1<wbr>")
+
 type CustomerEmailKind = "quote" | "balance" | "deposit" | "paid"
 
 /** Sends a customer email in the order's language. Never throws. */
@@ -156,7 +162,9 @@ export async function sendQuoteCustomerEmail(
       <p style="margin: 28px 0;">
         <a href="${link}" style="display: inline-block; background: #2563eb; color: #ffffff; text-decoration: none; font-weight: 700; padding: 14px 24px; border-radius: 10px;">${escapeHtml(t.email.viewQuote)}</a>
       </p>
-      <p style="font-size: 13px; color: #6b7280; word-break: break-all;">${link}</p>
+      <p style="font-size: 13px; color: #6b7280; word-break: break-all; overflow-wrap: anywhere; word-wrap: break-word;">
+        <a href="${link}" style="color: #2563eb; text-decoration: underline;">${wrappableUrl(link)}</a>
+      </p>
       <hr style="border: 0; border-top: 1px solid #e5e7eb; margin: 20px 0;" />
       <p style="color: #9ca3af; font-size: 13px;">${escapeHtml(t.email.footer)}</p>
     </div>
