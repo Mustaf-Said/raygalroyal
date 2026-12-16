@@ -3,6 +3,18 @@ import { translations, type Language } from "@/locales"
 const RESEND_API_KEY = process.env.RESEND_API_KEY
 export const RESEND_FALLBACK_FROM = "Raygal Royal <onboarding@resend.dev>"
 
+const htmlToText = (html: string) =>
+  html
+    .replace(/<style[\s\S]*?<\/style>/gi, "")
+    .replace(/<a [^>]*href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/gi, "$2: $1")
+    .replace(/<(br|\/p|\/tr|\/h1|\/div)[^>]*>/gi, "\n")
+    .replace(/<[^>]+>/g, "")
+    .replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">")
+    .replace(/&quot;/g, '"').replace(/&#39;/g, "'")
+    .replace(/[ \t]+/g, " ")
+    .replace(/\n\s*\n+/g, "\n\n")
+    .trim()
+
 const isDomainNotVerifiedError = (errorText: string) => {
   const normalized = errorText.toLowerCase()
   return normalized.includes("domain is not verified")
@@ -52,6 +64,10 @@ export async function sendResendEmail({
         to: [to],
         subject,
         html,
+        text: htmlToText(html),
+        ...(process.env.CONTACT_REPLY_TO?.trim()
+          ? { reply_to: process.env.CONTACT_REPLY_TO.trim() }
+          : {}),
       }),
     })
 
