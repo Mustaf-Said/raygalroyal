@@ -54,6 +54,22 @@ const getAdminEmails = () => {
   return Array.from(new Set(matches.map((email) => email.toLowerCase())))
 }
 
+const getSiteUrl = () => {
+  const isVercelProduction = process.env.VERCEL_ENV === "production"
+  const configured = (process.env.NEXT_PUBLIC_SITE_URL || process.env.APP_URL)?.trim().replace(/\/$/, "")
+
+  // Never send localhost links from the live site, even if the setting is wrong.
+  if (configured && !(isVercelProduction && configured.includes("localhost"))) return configured
+
+  const vercelProduction = process.env.VERCEL_PROJECT_PRODUCTION_URL?.trim()
+  if (isVercelProduction && vercelProduction) return `https://${vercelProduction}`
+
+  const vercelUrl = process.env.VERCEL_URL?.trim()
+  if (vercelUrl) return `https://${vercelUrl}`
+
+  return "http://localhost:3000"
+}
+
 const escapeHtml = (value: string) =>
   value
     .replace(/&/g, "&amp;")
@@ -106,7 +122,7 @@ export async function sendAdminNotification({
   }
 
   const copy = NOTIFICATIONS[type]
-  const baseUrl = process.env.APP_URL?.trim() || "http://localhost:3000"
+  const baseUrl = getSiteUrl()
   const adminUrl = new URL(copy.adminPath, baseUrl).toString()
   const html = buildNotificationHtml(copy, adminUrl, details)
 
