@@ -6,7 +6,12 @@ export const RESEND_FALLBACK_FROM = "Raygal Royal <onboarding@resend.dev>"
 const htmlToText = (html: string) =>
   html
     .replace(/<style[\s\S]*?<\/style>/gi, "")
-    .replace(/<a [^>]*href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/gi, "$2: $1")
+    .replace(/<wbr\s*\/?>/gi, "")
+    .replace(/<a [^>]*href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/gi, (_m, href: string, label: string) => {
+      const text = label.replace(/<[^>]+>/g, "").trim()
+      return !text || text === href ? href : `${text}: ${href}`
+    })
+    .replace(/<\/td>/gi, " ")
     .replace(/<(br|\/p|\/tr|\/h1|\/div)[^>]*>/gi, "\n")
     .replace(/<[^>]+>/g, "")
     .replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">")
